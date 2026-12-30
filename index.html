@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TailLedger · Monte Carlo run review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f6f0;color:#162f31;font:16px/1.5 system-ui,sans-serif;--ink:#123c3e;--green:#007665;--gold:#edb454;--red:#b34230;font-variant-numeric:tabular-nums}main,header>div,footer{width:min(1120px,92%);margin:auto}header{background:#10393b;color:white}header>div,.line,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header>div{height:66px}header strong{font:600 23px Georgia}header strong:before{content:"▂▅▇";color:#89d6bb;margin-right:12px;letter-spacing:2px}header a{color:#e3f8ef;font-size:14px}h1,h2,p{margin:0}h1{font:normal clamp(32px,4vw,50px)/1.12 Georgia;letter-spacing:-1px;margin:8px 0}h2{font-size:19px;letter-spacing:-.45px}.kicker{font:700 12px/1.6 monospace;letter-spacing:1.5px;text-transform:uppercase;color:#486567}.top{margin:30px 0 22px}.actions{justify-content:start;gap:8px}button,input,textarea{font:inherit;border:1px solid #b5c6c3;color:var(--ink);border-radius:6px;background:white;padding:9px 14px;max-width:100%}button{font-size:14px;font-weight:600;cursor:pointer}button.primary{background:var(--ink);color:white;border-color:var(--ink)}button:hover{box-shadow:0 0 0 2px #6fada2}button:disabled{opacity:.5;cursor:default}label{display:grid;gap:5px;min-width:0;font-size:14px;font-weight:600}input{width:100%;font-weight:400;font-size:16px}form,.grid,.metrics{display:grid;gap:18px}form{grid-template-columns:1fr 1fr 1fr auto;align-items:end;margin-bottom:20px}form button{min-height:44px}.grid{grid-template-columns:1.7fr 1fr;align-items:start}.panel,dialog{border:1px solid #d3dcd6;background:white;border-radius:12px;padding:23px;min-width:0;overflow-wrap:anywhere}.badge{border-radius:6px;padding:5px 10px;font-weight:700;color:#734400;background:#ffefc9;font-size:13px}.within{color:#005947;background:#d8f7ed}.above,#error,#message{color:#9a301e}.above{background:#ffe3dc}#message:not(:empty),#error:not(:empty){padding:12px 0}.metrics{grid-template-columns:repeat(3,1fr);padding:22px 0;border-bottom:1px solid #e2e6df;margin-bottom:18px}.metrics b{display:block;font:normal 30px Georgia;color:#123c3e}small,footer,.muted{font-size:14px;color:#506766}.bar{display:flex;height:34px;position:relative;gap:0;margin:37px 0 12px;border-radius:5px;background:#eee}.bar span:first-child{background:var(--green)}.bar span:nth-child(2){background:repeating-linear-gradient(120deg,var(--gold),var(--gold) 6px,#ffd88e 6px,#ffd88e 10px)}.bar span:nth-child(3){background:var(--red)}#tick{position:absolute;top:-7px;height:48px;border-left:2px solid black}#tick:before{content:attr(data-text);position:absolute;right:0;top:-21px;font:bold 13px monospace;white-space:nowrap}#tick.left:before{left:0}.legend{font-size:14px}.legend b:before{content:'●';margin-right:6px;color:var(--green)}.legend b:nth-child(2):before{color:#bd7400}.legend b:last-child:before{color:var(--red)}#why{margin-top:18px}#risk{margin-top:5px}table{border-collapse:collapse;width:100%;font-size:14px;margin:13px 0}th,td{padding:9px 4px;text-align:right;border-bottom:1px solid #e2e6df}th{color:#506766;font-size:13px}td:first-child,th:first-child{text-align:left}tr.selected{background:#e2f3ed}td button{font-size:14px;border:0;padding:2px;color:var(--green);background:transparent;text-decoration:underline}.lower{margin-top:18px}#tickets{margin:12px 0;display:flex;gap:7px;flex-wrap:wrap}code{background:#eef1ec;padding:5px 8px;font-size:14px}dialog{width:min(620px,95%);color:inherit}dialog::backdrop{background:#0c292ccc}textarea{width:100%;font:14px/1.4 monospace;resize:vertical}dialog label,dialog p{margin:12px 0}footer{margin:22px auto 45px}summary{cursor:pointer;font-weight:bold}summary+p{margin-top:10px}
+@media(max-width:830px){.grid{grid-template-columns:1fr}form{grid-template-columns:1fr 1fr}.panel{padding:16px}.metrics{gap:8px}.metrics b{font-size:23px}.metrics small{font-size:12px}th,td{font-size:12px}header>div{height:58px}.top{margin-top:20px}}
+</style>
+</head>
+<body>
+<header><div><strong>TailLedger</strong><a href="https://github.com/4onv/tailledger">Docs &amp; CLI ↗</a></div></header>
+<main>
+<div class="line top"><div><div class="kicker" id="source"></div><h1>Can you trust the P90?</h1><p class="muted" id="summary"></p></div>
+<div class="actions"><button id="edit">Import CSV</button><button id="sample" class="primary">Apply demo reruns</button></div></div>
+<form id="controls" novalidate>
+<label>Percentile (1–100)<input type="number" id="pct" value="90"></label>
+<label id="unit">Upper limit<input type="number" step="any" id="limit" value="4500"></label>
+<label>Planned runs<input type="number" id="planned" placeholder="Use CSV row count"></label>
+<button class="primary">Recalculate</button>
+</form>
+<p id="message" role="alert"></p>
+<div id="report" aria-live="polite">
+<div class="grid">
+<section class="panel">
+<div class="line"><h2 id="target"></h2><span class="badge" id="state"></span></div>
+<div class="metrics"><div><small>Valid runs only</small><b id="point"></b></div><div><small>Lowest possible</small><b id="low"></b></div><div><small>Highest possible</small><b id="high"></b></div></div>
+<strong id="rank"></strong>
+<div class="bar" aria-hidden="true"><span></span><span></span><span></span><i id="tick"></i></div>
+<div class="line legend"><b id="good"></b><b id="missing"></b><b id="bad"></b></div>
+<p id="why"></p><p id="risk" class="muted"></p>
+</section>
+<section class="panel">
+<h2>Percentile bounds</h2>
+<table><thead><tr><th>Rank %</th><th>Valid only</th><th>Low</th><th>High</th></tr></thead><tbody id="rows"></tbody></table>
+<small>Select a percentile to inspect it. Open means there is no finite bound from these runs.</small>
+</section></div>
+<section class="panel lower">
+<div class="line"><h2 id="reruns"></h2><div class="actions"><button id="csv">Rerun list ↓</button><button id="json">Report JSON ↓</button></div></div>
+<div id="tickets"></div><p class="muted" id="note"></p>
+</section></div>
+</main>
+<footer><details><summary>How the bounds work</summary><p>For N equally weighted draws, rank k = ceil(N × percentile / 100). With m unknown results, the lowest and highest possible values are observed ranks k − m and k, respectively. A rank outside the valid sample leaves that end open. The bar places all unknowns between the known counts below or equal to the limit and above it.</p><p>Use the same inputs, model and units for a rerun. The bounds describe this batch only. They do not estimate population uncertainty or certify equipment.</p></details></footer>
+<dialog id="editor" aria-labelledby="title"><div class="line"><h2 id="title">Review your batch</h2><button id="cancel">Cancel</button></div>
+<p class="muted">Use a simple three-column CSV. Name the output with its units. Status must be ok, failed, timeout or missing. Data stays in this browser.</p>
+<input type="file" id="file" accept=".csv,text/csv" aria-label="Load batch CSV">
+<label>Original runs<textarea id="raw" rows="8" spellcheck="false"></textarea></label>
+<label>Optional reruns · same header, previously unresolved IDs only<textarea id="patch" rows="4" spellcheck="false"></textarea></label>
+<label>Upper limit in the same units<input type="number" step="any" id="newLimit"></label>
+<label>Planned runs<input type="number" id="count" placeholder="Use CSV row count"></label>
+<p id="error" role="alert"></p><button class="primary" id="run">Review batch</button></dialog>
+<script src="tail.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const put = (id,text) => $(id).textContent=text;
+const demo = `run_id,status,power_kw
+C01,ok,3760
+C02,ok,4140
+C03,ok,3930
+C04,failed,4110
+C05,ok,4620
+C06,ok,4280
+C07,ok,4020
+C08,ok,3990
+C09,ok,4300
+C10,ok,3890
+C11,ok,NaN
+C12,ok,4340
+C13,ok,3920
+C14,ok,4100
+C15,ok,4220
+C16,ok,4120
+C17,ok,4070
+C18,ok,4080
+C19,ok,3950
+C20,timeout,`;
+const fixed = 'run_id,status,power_kw\nC04,ok,4510\nC11,ok,4400\nC20,ok,4570';
+let raw=demo, repairs, result;
+const fmt = x => x === null ? 'Open' : String(x).replace(/^(\d{1,3})(\d{3})$/, '$1,$2');
+function render(){
+  const r=result, b=r.selected, p=b.percentile;
+  const synthetic=raw===demo && (!repairs || repairs===fixed);
+  put('source',synthetic?'Synthetic demo  /  Compressor power':'Local CSV  /  Monte Carlo');
+  put('sample',synthetic&&!repairs?'Apply demo reruns':'Reset demo');
+  document.querySelector('h1').textContent='Can you trust the P'+p+'?';
+  put('summary',r.metric+'  ·  '+r.valid+' of '+r.total+' valid  ·  '+r.repaired.length+' reruns merged');
+  put('target','P'+p+' ≤ '+fmt(r.limit)+'  ·  '+r.metric);
+  put('state',{within:'Within limit',above:'Above limit',unresolved:'Unresolved'}[r.state]);
+  $('state').className='badge '+r.state;
+  put('point',b.observedOnly===null?'None':fmt(b.observedOnly));
+  put('low',fmt(b.low));put('high',fmt(b.high));
+  put('rank','At least '+b.rank+' of '+r.total+' runs must be at or below the limit');
+  const pct=100*b.rank/r.total;
+  $('tick').style.left=pct+'%';$('tick').className=pct<25?'left':'';
+  $('tick').dataset.text='Rank '+b.rank;
+  document.querySelectorAll('.bar span').forEach((el,i)=>el.style.width=100*[r.within,r.missing,r.above][i]/r.total+'%');
+  put('good',r.within+' within');put('missing',r.missing+' unknown');put('bad',r.above+' above');
+  put('why',r.state==='unresolved'?'Of the '+r.missing+' unknown results, '+r.neededWithin+' within the limit would confirm the target. '+r.neededAbove+' above it would rule it out.':
+    r.state==='within'?'Enough known runs meet the limit to confirm this batch target.':'Too many known runs exceed the limit for this batch to meet the target.');
+  put('risk','Share above limit: '+r.exceedanceFraction.map(x=>Number((100*x).toPrecision(6))+'%').join(' to ')+'.');
+  $('rows').replaceChildren();
+  for(const q of [...new Set([10,50,75,90,95,99,p])].sort((a,b)=>a-b)){
+    const row=$('rows').insertRow(), vals=r.curve[q-1];
+    const button=document.createElement('button');button.textContent='P'+q;
+    button.onclick=()=>{$('pct').value=q;update()};
+    row.insertCell().append(button);
+    if(q===p)row.className='selected';
+    for(const x of [vals.observedOnly===null?'—':fmt(vals.observedOnly),fmt(vals.low),fmt(vals.high)])row.insertCell().textContent=x;
+  }
+  put('reruns','Rerun list · '+r.retry.length+' named');
+  $('csv').disabled=!r.retry.length;
+  $('tickets').replaceChildren();
+  for(const item of r.retry.slice(0,10)){
+    const chip=document.createElement('code');chip.textContent=item.id+' / '+item.reason;$('tickets').append(chip);
+  }
+  put('note',(r.retry.length>10?'First 10 shown. Download all named IDs. ':'')+(r.absent?r.absent+' planned runs have no row. Recover their IDs from the original manifest.':r.retry.length?'Merge results by ID through Import CSV. Only unresolved IDs can be replaced.':'Every planned run has a finite result.'));
+  put('message','');$('report').hidden=false;
+}
+function update(){
+  try{
+    result=TailLedger.analyze(raw,{repairs,percentile:$('pct').value,limit:$('limit').value,planned:$('planned').value||undefined});
+    render();
+  }catch(e){put('message',e.message);$('report').hidden=true}
+}
+$('controls').oninput=()=>{put('message','Recalculate to refresh the report.');$('report').hidden=true};
+$('controls').onsubmit=e=>{e.preventDefault();update()};
+$('sample').onclick=()=>{
+  if(raw===demo&&!repairs){repairs=fixed}
+  else{raw=demo;repairs=undefined;$('limit').value=4500;$('pct').value=90;$('planned').value=''}
+  update();
+};
+$('edit').onclick=()=>{
+  $('raw').value=raw;$('patch').value=repairs||'';$('file').value='';
+  $('count').value=$('planned').value;$('newLimit').value=$('limit').value;
+  put('error','');$('editor').showModal();
+};
+$('cancel').onclick=()=>$('editor').close();
+$('file').onchange=async()=>{
+  const file=$('file').files[0];if(!file)return;
+  try{
+    if(file.size>12000000)throw Error('Choose a CSV under 12 MB.');
+    $('raw').value=await file.text();$('patch').value='';$('count').value='';$('newLimit').value='';put('error','');
+  }catch(e){put('error',e.message)}
+};
+$('run').onclick=()=>{
+  try{
+    const original=$('raw').value.trim(), patch=$('patch').value.trim()||undefined;
+    result=TailLedger.analyze(original,{repairs:patch,planned:$('count').value||undefined,limit:$('newLimit').value,percentile:$('pct').value});
+    raw=original;repairs=patch;$('planned').value=$('count').value;$('limit').value=$('newLimit').value;
+    $('editor').close();render();
+  }catch(e){put('error',e.message)}
+};
+function save(name,body,type){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([body],{type}));
+  a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+}
+$('json').onclick=()=>save('tailledger.json',JSON.stringify(result,null,2),'application/json');
+$('csv').onclick=()=>save('rerun.csv',TailLedger.queue(result),'text/csv');
+update();
+</script>
+</body></html>
