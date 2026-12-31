@@ -14,10 +14,23 @@ Select **Apply demo reruns**. Two recovered draws exceed the limit. The complete
 
 The browser reads local data in memory. No account, upload, server or dependencies. The release HTML includes the calculation code. In a checkout, open `index.html` beside `tail.js`.
 
+## Recover missing run IDs
+
+In **Import CSV**, paste a planned ID list alongside the original batch. For the CLI use `node tail.js runs.csv --limit=4500 --manifest=plan.csv --queue`. The synthetic example below assumes only A01 and A03 were exported.
+
+```csv
+run_id
+A01
+A02
+A03
+```
+
+A02 joins the queue with reason `absent`. The denominator is three. Include `A02,ok,4400` under the original metric header in a rerun file to resolve it. The report retains `absentIds` for the original omissions even after recovery. `absent` counts only unnamed slots. The list must contain every exported ID exactly once, may have at most 100,000 entries, and must agree with an explicit planned count. IDs are case sensitive. Loading a new batch file clears the manifest and reruns.
+
 ## Bring a study
 
 1. Export one row per equally weighted draw. Keep a stable identifier and a single scalar output with units in its header. Use **Import CSV**, set the upper limit in those units and optionally enter the original planned count.
-2. Download the rerun list. If planned exceeds the row count, use the original manifest to identify absent draws and add them to the original CSV as `missing`. TailLedger cannot infer their IDs.
+2. Download the rerun list. Without a manifest, if planned exceeds the row count, use the original manifest to identify absent draws and add them to the original CSV as `missing`. TailLedger cannot infer their IDs.
 3. Rerun the **same inputs** with consistent model settings. In **Import CSV**, paste a second table into the reruns box. Include the matching header and only previously unresolved IDs with finite `ok` values. Keep all recovered rows together when applying successive patches.
 4. Save the JSON report with your two CSVs for reproducibility. It includes the selected rank, all 100 percentile bounds, counts, unresolved IDs and repaired IDs. It omits individual valid measurements.
 

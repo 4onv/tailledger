@@ -85,3 +85,31 @@ test('CLI gate distinguishes failure, success and invalid data',()=>{
   assert.equal(cli('--limit=a').status,2);
   assert.equal(cli('--limit=4500','--queue').stdout,queue(run(demo)));
 });
+
+const ids='run_id\nA01\nA02\nA03', batch=csv('A01,ok,1\nA03,ok,2');
+test('name omitted runs and keep the planned denominator',()=>{
+  const r=run(batch,{manifest:ids});
+  assert.deepEqual([r.total,r.absent,r.missing,r.state],[3,0,1,'unresolved']);
+  assert.equal(queue(r),'run_id,reason\nA02,absent\n');
+});
+test('fill omissions without losing provenance',()=>{
+  const r=run(batch,{manifest:ids,repairs:csv('A02,ok,4400')});
+  assert.deepEqual(r.absentIds,['A02']);
+  assert.equal(r.missing,0);
+  assert.equal(r.state,'within');
+});
+test('reject manifest disagreements, duplicates and bad headers',()=>{
+  for (const manifest of [ids+'\nA01',ids.replace('A03','A04'),ids.replace('run_id','id'),ids+'\n=1','']) {
+    assert.throws(()=>run(batch,{manifest}));
+  }
+  assert.throws(()=>run(batch,{manifest:ids,planned:4}));
+});
+test('CLI supports manifest files with CRLF and BOM',()=>{
+  const fs=require('node:fs'),path=require('node:path');
+  const tmp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'tail-'));
+  const file=path.join(tmp,'ids.csv');
+  fs.writeFileSync(file,'\ufeffrun_id\r\n'+demo.trim().split(/\r?\n/).slice(1).map(s=>s.split(',')[0]).join('\r\n')+'\r\nextra');
+  const cli=spawnSync(process.execPath,['tail.js','demo.csv','--limit=4500','--manifest='+file,'--queue'],{cwd:__dirname,encoding:'utf8'});
+  assert.equal(cli.status,0,cli.stderr);
+  assert.match(cli.stdout,/extra,absent/);
+});

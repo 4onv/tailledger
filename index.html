@@ -46,6 +46,7 @@
 <p class="muted">Use a simple three-column CSV. Name the output with its units. Status must be ok, failed, timeout or missing. Data stays in this browser.</p>
 <input type="file" id="file" accept=".csv,text/csv" aria-label="Load batch CSV">
 <label>Original runs<textarea id="raw" rows="8" spellcheck="false"></textarea></label>
+<label>Optional planned IDs · header run_id, then one ID per line<textarea id="manifest" rows="3" spellcheck="false"></textarea></label>
 <label>Optional reruns · same header, previously unresolved IDs only<textarea id="patch" rows="4" spellcheck="false"></textarea></label>
 <label>Upper limit in the same units<input type="number" step="any" id="newLimit"></label>
 <label>Planned runs<input type="number" id="count" placeholder="Use CSV row count"></label>
@@ -77,11 +78,11 @@ C18,ok,4080
 C19,ok,3950
 C20,timeout,`;
 const fixed = 'run_id,status,power_kw\nC04,ok,4510\nC11,ok,4400\nC20,ok,4570';
-let raw=demo, repairs, result;
+let raw=demo, repairs, manifest, result;
 const fmt = x => x === null ? 'Open' : String(x).replace(/^(\d{1,3})(\d{3})$/, '$1,$2');
 function render(){
   const r=result, b=r.selected, p=b.percentile;
-  const synthetic=raw===demo && (!repairs || repairs===fixed);
+  const synthetic=!manifest && raw===demo && (!repairs || repairs===fixed);
   put('source',synthetic?'Synthetic demo  /  Compressor power':'Local CSV  /  Monte Carlo');
   put('sample',synthetic&&!repairs?'Apply demo reruns':'Reset demo');
   document.querySelector('h1').textContent='Can you trust the P'+p+'?';
@@ -115,24 +116,24 @@ function render(){
   for(const item of r.retry.slice(0,10)){
     const chip=document.createElement('code');chip.textContent=item.id+' / '+item.reason;$('tickets').append(chip);
   }
-  put('note',(r.retry.length>10?'First 10 shown. Download all named IDs. ':'')+(r.absent?r.absent+' planned runs have no row. Recover their IDs from the original manifest.':r.retry.length?'Merge results by ID through Import CSV. Only unresolved IDs can be replaced.':'Every planned run has a finite result.'));
+  put('note',(r.manifestUsed?'Manifest checked. '+r.absentIds.length+' IDs absent from the original CSV. ':'')+(r.retry.length>10?'First 10 shown. Download all named IDs. ':'')+(r.absent?r.absent+' planned runs have no row. Recover their IDs from the original manifest.':r.retry.length?'Merge results by ID through Import CSV. Only unresolved IDs can be replaced.':'Every planned run has a finite result.'));
   put('message','');$('report').hidden=false;
 }
 function update(){
   try{
-    result=TailLedger.analyze(raw,{repairs,percentile:$('pct').value,limit:$('limit').value,planned:$('planned').value||undefined});
+    result=TailLedger.analyze(raw,{repairs,manifest,percentile:$('pct').value,limit:$('limit').value,planned:$('planned').value||undefined});
     render();
   }catch(e){put('message',e.message);$('report').hidden=true}
 }
 $('controls').oninput=()=>{put('message','Recalculate to refresh the report.');$('report').hidden=true};
 $('controls').onsubmit=e=>{e.preventDefault();update()};
 $('sample').onclick=()=>{
-  if(raw===demo&&!repairs){repairs=fixed}
-  else{raw=demo;repairs=undefined;$('limit').value=4500;$('pct').value=90;$('planned').value=''}
+  if(!manifest&&raw===demo&&!repairs){repairs=fixed}
+  else{raw=demo;repairs=manifest=undefined;$('limit').value=4500;$('pct').value=90;$('planned').value=''}
   update();
 };
 $('edit').onclick=()=>{
-  $('raw').value=raw;$('patch').value=repairs||'';$('file').value='';
+  $('manifest').value=manifest||'';$('raw').value=raw;$('patch').value=repairs||'';$('file').value='';
   $('count').value=$('planned').value;$('newLimit').value=$('limit').value;
   put('error','');$('editor').showModal();
 };
@@ -141,14 +142,14 @@ $('file').onchange=async()=>{
   const file=$('file').files[0];if(!file)return;
   try{
     if(file.size>12000000)throw Error('Choose a CSV under 12 MB.');
-    $('raw').value=await file.text();$('patch').value='';$('count').value='';$('newLimit').value='';put('error','');
+    $('raw').value=await file.text();$('manifest').value='';$('patch').value='';$('count').value='';$('newLimit').value='';put('error','');
   }catch(e){put('error',e.message)}
 };
 $('run').onclick=()=>{
   try{
     const original=$('raw').value.trim(), patch=$('patch').value.trim()||undefined;
-    result=TailLedger.analyze(original,{repairs:patch,planned:$('count').value||undefined,limit:$('newLimit').value,percentile:$('pct').value});
-    raw=original;repairs=patch;$('planned').value=$('count').value;$('limit').value=$('newLimit').value;
+    result=TailLedger.analyze(original,{manifest:$('manifest').value.trim()||undefined,repairs:patch,planned:$('count').value||undefined,limit:$('newLimit').value,percentile:$('pct').value});
+    raw=original;manifest=$('manifest').value.trim()||undefined;repairs=patch;$('planned').value=$('count').value;$('limit').value=$('newLimit').value;
     $('editor').close();render();
   }catch(e){put('error',e.message)}
 };
